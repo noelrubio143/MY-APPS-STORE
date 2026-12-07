@@ -30,8 +30,12 @@ main{padding:8px 16px;max-width:720px;margin:auto}
 .head .ic{width:84px;height:84px;border-radius:18px}
 .head h2{margin:0}
 .inst{display:block;text-align:center;background:var(--accent);color:#fff;text-decoration:none;padding:13px;border-radius:24px;font-weight:600;margin:14px 0}
-.shots{display:flex;gap:10px;overflow-x:auto;margin:12px 0}
-.shots img{height:260px;border-radius:12px;background:var(--card)}
+.shots{display:flex;gap:10px;overflow-x:auto;margin:12px 0;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.shots img,.shots video{height:260px;max-width:85vw;flex:none;border-radius:12px;background:var(--card);scroll-snap-align:start;object-fit:cover}
+.shots video{background:#000;object-fit:contain}
+.shots img{cursor:zoom-in}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.93);display:none;align-items:center;justify-content:center;z-index:20}
+#lb img{max-width:100%;max-height:100%;object-fit:contain}
 .stats{display:flex;justify-content:space-around;text-align:center;color:var(--muted);font-size:.85rem;margin:10px 0}
 .stats b{display:block;color:var(--text);font-size:1rem}
 p{line-height:1.5;color:var(--muted)}
@@ -46,6 +50,7 @@ p{line-height:1.5;color:var(--muted)}
 <main id="list"></main>
 <p class="note">Kung hindi ma-install: i-allow ang "Install unknown apps" para sa browser mo.</p>
 <div id="d"><div class="in" id="di"></div></div>
+<div id="lb" onclick="this.style.display='none'"><img id="lbi" alt=""></div>
 
 <script>
 let APPS=[];
@@ -54,21 +59,32 @@ const $=id=>document.getElementById(id);
 $("q").oninput=render;
 
 function esc(t){return String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function thumb(a){const m=(a.media||[]).find(x=>x.type==="image");return m?`<img class="ic" src="${esc(m.url)}" loading="lazy" alt="" onclick="show(${APPS.indexOf(a)})">`:""}
 function render(){
  const q=$("q").value.toLowerCase();
  const r=APPS.map((a,i)=>({a,i})).filter(({a})=>a.name.toLowerCase().includes(q));
- $("list").innerHTML=r.length?r.map(({a,i})=>`<div class="row"><div class="t" onclick="show(${i})"><b>${esc(a.name)}</b><small>v${esc(a.version)} • ${esc(a.size)}</small></div><a class="dl" href="${esc(a.apk)}" download>I-download</a></div>`).join(""):"<p>Walang nahanap.</p>";
+ $("list").innerHTML=r.length?r.map(({a,i})=>`<div class="row">${thumb(a)}<div class="t" onclick="show(${i})"><b>${esc(a.name)}</b><small>v${esc(a.version)} • ${esc(a.size)}</small></div><a class="dl" href="${esc(a.apk)}" download>I-download</a></div>`).join(""):"<p>Walang nahanap.</p>";
 }
+function gallery(a){
+ const m=a.media||[];
+ if(!m.length)return"";
+ return `<div class="shots">${m.map(x=>x.type==="video"
+  ?`<video src="${esc(x.url)}#t=0.1" controls playsinline preload="metadata"></video>`
+  :`<img src="${esc(x.url)}" loading="lazy" alt="" onclick="zoom(this.src)">`).join("")}</div>`;
+}
+function zoom(u){$("lbi").src=u;$("lb").style.display="flex"}
 function show(i){
  const a=APPS[i];
  $("di").innerHTML=`<button class="back" onclick="hide()">←</button>
  <div class="head"><h2>${esc(a.name)}</h2></div>
  <div class="stats"><div><b>${esc(a.version)}</b>Bersyon</div><div><b>${esc(a.size)}</b>Laki</div></div>
  <a class="inst" href="${esc(a.apk)}" download>I-download ang APK</a>
+ ${gallery(a)}
  ${a.desc?`<h3>Tungkol sa app</h3><p>${esc(a.desc)}</p>`:""}`;
  $("d").style.display="block";history.pushState(0,"");
+ $("di").querySelectorAll("video").forEach(v=>v.addEventListener("play",()=>{document.querySelectorAll("video").forEach(o=>{if(o!==v)o.pause()})}));
 }
-function hide(){$("d").style.display="none"}
+function hide(){document.querySelectorAll("video").forEach(v=>v.pause());$("lb").style.display="none";$("d").style.display="none"}
 addEventListener("popstate",hide);
 fetch("apps.json?"+Date.now()).then(r=>r.json()).then(j=>{APPS=j;render()}).catch(()=>render());
 </script>

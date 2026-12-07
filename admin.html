@@ -32,9 +32,12 @@ small{color:var(--muted)}
 <label>Tag</label><input id="tg" placeholder="hal. v1.0">
 <label>Title</label><input id="tt" placeholder="hal. Pangalan ng App 1.0">
 <label>Paglalarawan <small>(notes ng Release)</small></label><textarea id="ds" rows="4"></textarea>
-<label>APK file</label><input id="af" type="file" accept=".apk,application/vnd.android.package-archive">
+<label>APK file <small>(iwanang walang laman kung picture/video lang ang idadagdag sa existing na app — ilagay ang parehong Title)</small></label><input id="af" type="file" accept=".apk,application/vnd.android.package-archive">
+<label>Mga Picture / Video <small>(pwedeng marami; lalabas sa website nang walang download)</small></label><input id="mf" type="file" accept="image/*,video/*" multiple>
+<label style="display:block;margin-bottom:12px"><input id="rp" type="checkbox" style="width:auto;margin:0 6px 0 0">Palitan ang lumang picture/video (kung hindi, idadagdag lang)</label>
 <button id="go" onclick="run()">I-upload sa Release at idagdag</button>
 <progress id="pg" max="100" value="0"></progress>
+<div id="st"></div>
 <div id="log"></div>
 <hr>
 <h2>Mga App sa website</h2>
@@ -74,7 +77,7 @@ async function loadRel(){
    const row=document.createElement("div");row.className="rel";
    const t=document.createElement("div");
    const b=document.createElement("b");b.textContent=a.name;
-   const sm=document.createElement("small");sm.textContent="v"+a.version+" • "+a.size;
+   const sm=document.createElement("small");sm.textContent="v"+a.version+" • "+a.size+((a.media||[]).length?" • "+a.media.length+" media":"");
    t.append(b,document.createElement("br"),sm);
    const d=document.createElement("button");d.textContent="Burahin";
    d.onclick=()=>delApp(a,d);
@@ -106,55 +109,85 @@ async function delApp(a,btn){
  }catch(e){alert("May mali: "+e.message);btn.disabled=false;btn.textContent="Burahin"}
 }
 loadRel();
+async function upFile(api,base,tag,title,notes,file,fname,label){
+ let oldId=0;
+ try{const r=await gh(`${api}/releases/tags/${encodeURIComponent(tag)}`);const o=(r.assets||[]).find(a=>a.name===fname);if(o)oldId=o.id}catch(e){}
+ const mb=(file.size/1048576).toFixed(1),st=$("st"),pg=$("pg");
+ st.textContent=label+": inihahanda ("+mb+" MB)...";
+ const sha=(await gh(`${api}/git/ref/heads/${base}`)).object.sha;
+ const branch="upload-"+tag.replace(/[^A-Za-z0-9._-]+/g,"-")+"-"+Date.now();
+ await gh(`${api}/git/refs`,{method:"POST",body:JSON.stringify({ref:"refs/heads/"+branch,sha})});
+ const CH=6*1048576,total=Math.max(1,Math.ceil(file.size/CH));
+ pg.style.display="block";pg.value=0;
+ for(let i=0;i<total;i++){
+  st.textContent=label+": piraso "+(i+1)+" sa "+total+"...";
+  await putChunk(api,branch,i+1,file.slice(i*CH,(i+1)*CH));
+  pg.value=Math.round((i+1)/total*100);
+ }
+ pg.style.display="none";
+ st.textContent=label+": ipinapasok sa Release...";
+ await gh(`${api}/actions/workflows/release-upload.yml/dispatches`,{method:"POST",body:JSON.stringify({ref:base,inputs:{tag,title,notes,branch,filename:fname}})});
+ let a=null;
+ for(let i=0;i<120&&!a;i++){
+  await sleep(5000);
+  try{const r=await gh(`${api}/releases/tags/${encodeURIComponent(tag)}`);const f=(r.assets||[]).find(x=>x.name===fname&&x.id!==oldId);if(f)a=f}catch(e){}
+ }
+ if(!a)throw new Error("Hindi pa lumalabas ang "+fname+" sa Release. Tingnan ang Actions tab ng repo para sa error, tapos pindutin ulit ang button.");
+ log("   Nasa Release na: "+a.name);
+ return a.browser_download_url;
+}
 async function run(){
  const tk=$("tk").value.trim();
- const af=$("af").files[0];
- let apk="",sizeMB="";
+ const af=$("af").files[0],media=[...$("mf").files];
  const tag=$("tg").value.trim(),title=$("tt").value.trim();
- if(!tk||!tag||!title||!af){alert("Kailangan: token, tag, title, at APK file.");return}
- const name=title,ver=tag;
+ if(!tk||!title){alert("Kailangan: token at title.");return}
  sessionStorage.setItem("tk",tk);
- $("go").disabled=true;$("log").textContent="";
- const pg=$("pg");
+ $("go").disabled=true;$("log").textContent="";$("st").textContent="";
+ const api=`https://api.github.com/repos/${REPO}`;
  try{
-  const fname=tag.replace(/[^A-Za-z0-9._-]+/g,"-")+".apk";
-  const api=`https://api.github.com/repos/${REPO}`;
+  const base=(await gh(api)).default_branch;
+  const list0=JSON.parse(unb64((await gh(`${api}/contents/apps.json`)).content));
+  const old=list0.find(a=>a.name.toLowerCase()==title.toLowerCase());
+  let useTag=tag,apk=old?old.apk:"",size=old?old.size:"? MB",ver=old?old.version:tag;
   if(af){
-   sizeMB=(af.size/1048576).toFixed(1);
-   const base=(await gh(api)).default_branch;
-   let oldId=0;
-   try{const r=await gh(`${api}/releases/tags/${encodeURIComponent(tag)}`);const o=(r.assets||[]).find(a=>a.name===fname);if(o)oldId=o.id}catch(e){}
-   log("1/4 Inihahanda ang pag-upload ("+sizeMB+" MB)...");
-   const sha=(await gh(`${api}/git/ref/heads/${base}`)).object.sha;
-   const branch="upload-"+tag.replace(/[^A-Za-z0-9._-]+/g,"-")+"-"+Date.now();
-   await gh(`${api}/git/refs`,{method:"POST",body:JSON.stringify({ref:"refs/heads/"+branch,sha})});
-   const CH=6*1048576,total=Math.ceil(af.size/CH);
-   pg.style.display="block";pg.value=0;
-   for(let i=0;i<total;i++){
-    log("2/4 Piraso "+(i+1)+" sa "+total+"...");
-    await putChunk(api,branch,i+1,af.slice(i*CH,(i+1)*CH));
-    pg.value=Math.round((i+1)/total*100);
-   }
-   pg.style.display="none";
-   log("3/4 Ipinapasok sa Release (GitHub Actions)...");
-   await gh(`${api}/actions/workflows/release-upload.yml/dispatches`,{method:"POST",body:JSON.stringify({ref:base,inputs:{tag,title,notes:$("ds").value.trim(),branch,filename:fname}})});
-   let a=null;
-   for(let i=0;i<120&&!a;i++){
-    await sleep(5000);
-    try{const r=await gh(`${api}/releases/tags/${encodeURIComponent(tag)}`);const f=(r.assets||[]).find(x=>x.name===fname&&x.id!==oldId);if(f)a=f}catch(e){}
-   }
-   if(!a)throw new Error("Hindi pa lumalabas ang APK sa Release. Tingnan ang Actions tab ng repo para sa error, tapos pindutin ulit ang button.");
-   apk=a.browser_download_url;
-   log("   Nasa Release na: "+a.name);
+   if(!tag)throw new Error("Kailangan ng Tag kapag may APK.");
+   const fname=tag.replace(/[^A-Za-z0-9._-]+/g,"-")+".apk";
+   apk=await upFile(api,base,tag,title,$("ds").value.trim(),af,fname,"APK");
+   size=(af.size/1048576).toFixed(1)+" MB";ver=tag;
+  }else{
+   if(!old)throw new Error("Bagong app ito, kailangan ng APK file.");
+   if(!media.length)throw new Error("Walang APK at walang picture/video na i-a-upload.");
+   const m=String(old.apk||"").match(/\/releases\/download\/([^/]+)\//);
+   if(!m)throw new Error("Hindi mahanap ang Release ng app na ito.");
+   useTag=decodeURIComponent(m[1]);
   }
-  log("4/4 Dinadagdag sa listahan...");
+  const newMedia=[];
+  for(let i=0;i<media.length;i++){
+   const f=media[i],isV=f.type.startsWith("video/"),isI=f.type.startsWith("image/");
+   if(!isV&&!isI)throw new Error(f.name+" ay hindi picture o video.");
+   const ext=(f.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"")||"bin";
+   const fname="media-"+Date.now()+"-"+(i+1)+"."+ext;
+   const url=await upFile(api,base,useTag,title,$("ds").value.trim(),f,fname,"Media "+(i+1)+"/"+media.length);
+   newMedia.push({type:isV?"video":"image",url});
+  }
+  $("st").textContent="";
+  log("Dinadagdag sa listahan...");
   const cur=await gh(`${api}/contents/apps.json`);
   const list=JSON.parse(unb64(cur.content));
-  const entry={name,version:ver,size:(sizeMB||"?")+" MB",desc:$("ds").value.trim(),apk};
-  const i=list.findIndex(a=>a.name.toLowerCase()==name.toLowerCase());
+  const i=list.findIndex(a=>a.name.toLowerCase()==title.toLowerCase());
+  const prev=i>=0?list[i]:null;
+  const replace=$("rp").checked&&newMedia.length;
+  let keep=prev&&!replace?(prev.media||[]):[];
+  if(replace&&prev&&(prev.media||[]).length){
+   try{
+    const r=await gh(`${api}/releases/tags/${encodeURIComponent(useTag)}`);
+    for(const x of prev.media){const as=(r.assets||[]).find(q=>q.browser_download_url===x.url);if(as)await gh(`${api}/releases/assets/${as.id}`,{method:"DELETE"})}
+   }catch(e){}
+  }
+  const entry={name:title,version:ver,size,desc:$("ds").value.trim()||(prev?prev.desc:""),apk,media:[...keep,...newMedia]};
   if(i>=0)list[i]=entry;else list.push(entry);
-  await gh(`${api}/contents/apps.json`,{method:"PUT",body:JSON.stringify({message:"add "+name,content:b64(JSON.stringify(list,null,1)),sha:cur.sha})});
-  log("\nTapos na! Lalabas ang app sa site pagkatapos ng 1-2 minuto.");setTimeout(loadRel,90000);
+  await gh(`${api}/contents/apps.json`,{method:"PUT",body:JSON.stringify({message:"add "+title,content:b64(JSON.stringify(list,null,1)),sha:cur.sha})});
+  log("\nTapos na! Lalabas ito sa site pagkatapos ng 1-2 minuto.");setTimeout(loadRel,90000);
  }catch(e){log("\nMay mali: "+e.message)}
  $("go").disabled=false;$("pg").style.display="none";
 }
