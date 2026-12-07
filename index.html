@@ -34,7 +34,9 @@ main{padding:8px 16px;max-width:720px;margin:auto}
 .shots img,.shots video{height:260px;max-width:85vw;flex:none;border-radius:12px;background:var(--card);scroll-snap-align:start;object-fit:cover}
 .shots video{background:#000;object-fit:contain}
 .shots img{cursor:zoom-in}
-.row .shots{flex:0 0 100%;margin:4px 0 0}
+.row .ds{flex:0 0 100%;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.92rem}
+.row .shots{flex:0 0 100%;margin:4px 0 0;flex-direction:column;overflow:visible;gap:18px}
+.row .shots video,.row .shots img{width:100%;height:auto;max-width:100%;max-height:440px;object-fit:contain;background:#000;border-radius:14px}
 #lb{position:fixed;inset:0;background:rgba(0,0,0,.93);display:none;align-items:center;justify-content:center;z-index:20}
 #lb img{max-width:100%;max-height:100%;object-fit:contain}
 .stats{display:flex;justify-content:space-around;text-align:center;color:var(--muted);font-size:.85rem;margin:10px 0}
@@ -64,7 +66,7 @@ function thumb(a){const m=(a.media||[]).find(x=>x.type==="image");return m?`<img
 function render(){
  const q=$("q").value.toLowerCase();
  const r=APPS.map((a,i)=>({a,i})).filter(({a})=>a.name.toLowerCase().includes(q));
- $("list").innerHTML=r.length?r.map(({a,i})=>`<div class="row"><div class="t" onclick="show(${i})"><b>${esc(a.name)}</b><small>v${esc(a.version)} • ${esc(a.size)}</small></div><a class="dl" href="${esc(a.apk)}" download>I-download</a>${gallery(a)}</div>`).join(""):"<p>Walang nahanap.</p>";
+ $("list").innerHTML=r.length?r.map(({a,i})=>`<div class="row"><div class="t" onclick="show(${i})"><b>${esc(a.name)}</b><small>v${esc(a.version)} • ${esc(a.size)}</small></div><a class="dl" href="${esc(a.apk)}" download>I-download</a>${a.desc?`<p class="ds">${esc(a.desc)}</p>`:""}${gallery(a)}</div>`).join(""):"<p>Walang nahanap.</p>";
 }
 function gallery(a){
  const m=a.media||[];
