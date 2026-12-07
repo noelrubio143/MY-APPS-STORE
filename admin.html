@@ -10,14 +10,21 @@
 @media (prefers-color-scheme:dark){:root{--bg:#121212;--card:#1e1f22;--text:#e8eaed;--muted:#9aa0a6;--accent:#34c38f}}
 *{box-sizing:border-box}
 body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:520px;margin:auto}
-input,textarea{width:100%;padding:12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--muted);background:var(--card);color:var(--text);font-size:1rem;font-family:inherit}
+input,textarea,select{width:100%;padding:12px;margin:6px 0 12px;border-radius:10px;border:1px solid var(--muted);background:var(--card);color:var(--text);font-size:1rem;font-family:inherit}
 label{font-size:.85rem;color:var(--muted)}
 button{width:100%;background:var(--accent);color:#fff;border:0;border-radius:24px;padding:13px;font-weight:600;font-size:1rem}
 button:disabled{opacity:.5}
 .rel{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border-radius:12px;padding:10px 12px;margin-top:10px}
 .rel div{min-width:0;overflow-wrap:anywhere}
+.mb{margin:4px 0 0 6px}
+.mi{background:var(--card);border-radius:12px;padding:8px 10px;margin-top:8px}
+.mi input{margin:6px 0}
+.mi button,.mb>button{width:auto;padding:8px 14px;font-size:.85rem}
+.mi .x{background:#d93025}
 .rel button{width:auto;flex:none;background:#d93025;padding:9px 16px;font-size:.9rem}
 #rl{margin-top:6px}
+.rel .ed{background:var(--accent);margin-right:6px}
+.rel .bt{display:flex;flex:none}
 #log{white-space:pre-wrap;font-size:.9rem;margin-top:14px;line-height:1.5}
 progress{width:100%;height:14px;margin-top:10px;display:none}
 small{color:var(--muted)}
@@ -29,11 +36,14 @@ small{color:var(--muted)}
 <input id="tk" type="password" placeholder="github_pat_..." autocomplete="off">
 <small>Nakatago lang ito sa browser mo hanggang isara ang tab. Hindi ito nase-save sa site.</small>
 <hr>
-<label>Tag</label><input id="tg" placeholder="hal. v1.0">
-<label>Title</label><input id="tt" placeholder="hal. Pangalan ng App 1.0">
-<label>Paglalarawan <small>(notes ng Release)</small></label><textarea id="ds" rows="4"></textarea>
+<label>Sa anong app idadagdag? <small>(piliin ang existing na app para sa picture/video lang o update; hindi mo na kailangang i-type ang pangalan)</small></label>
+<select id="ap"><option value="">Bagong app (gamitin ang Title sa ibaba)</option></select>
+<label>Tag <small>(kailangan lang kapag may APK)</small></label><input id="tg" placeholder="hal. v1.0">
+<label>Title ng app <small>(para sa bagong app lang)</small></label><input id="tt" placeholder="hal. Pangalan ng App 1.0">
+<label>Notes ng app <small>(iwanang blanko kung hindi babaguhin)</small></label><textarea id="ds" rows="4"></textarea>
 <label>APK file <small>(iwanang walang laman kung picture/video lang ang idadagdag sa existing na app — ilagay ang parehong Title)</small></label><input id="af" type="file" accept=".apk,application/vnd.android.package-archive">
 <label>Mga Picture / Video <small>(pwedeng marami; lalabas sa website nang walang download)</small></label><input id="mf" type="file" accept="image/*,video/*" multiple>
+<div id="mn"></div>
 <label style="display:block;margin-bottom:12px"><input id="rp" type="checkbox" style="width:auto;margin:0 6px 0 0">Palitan ang lumang picture/video (kung hindi, idadagdag lang)</label>
 <button id="go" onclick="run()">I-upload sa Release at idagdag</button>
 <progress id="pg" max="100" value="0"></progress>
@@ -66,11 +76,80 @@ async function putChunk(api,branch,n,blob){
  }
 }
 const API=`https://api.github.com/repos/${REPO}`;
+
+$("mf").onchange=()=>{
+ const box=$("mn");box.textContent="";
+ [...$("mf").files].forEach((f,i)=>{
+  const l=document.createElement("label");l.textContent=f.name;
+  const t1=document.createElement("input");t1.id="mt"+i;t1.placeholder="Title ng video/picture (hal. TikTok Tutorial)";
+  const t=document.createElement("input");t.id="mn"+i;t.placeholder="Notes (optional)";
+  box.append(l,t1,t);
+ });
+};
+async function saveApp(a,nm,vr,ds,btn){
+ const tk=$("tk").value.trim();
+ if(!tk){alert("Ilagay muna ang GitHub token.");return}
+ sessionStorage.setItem("tk",tk);
+ const n=nm.value.trim();
+ if(!n){alert("Kailangan ng pangalan ng app.");return}
+ btn.disabled=true;btn.textContent="Sine-save...";
+ try{
+  const cur=await gh(`${API}/contents/apps.json`);
+  const list=JSON.parse(unb64(cur.content));
+  const e=list.find(x=>x.apk===a.apk&&x.name===a.name);
+  if(!e)throw new Error("Hindi nahanap ang app.");
+  if(list.some(x=>x!==e&&x.name.toLowerCase()===n.toLowerCase()))throw new Error("May app nang may ganitong pangalan.");
+  e.name=n;e.version=vr.value.trim();e.desc=ds.value.trim();
+  await gh(`${API}/contents/apps.json`,{method:"PUT",body:JSON.stringify({message:"edit "+n,content:b64(JSON.stringify(list,null,1)),sha:cur.sha})});
+  alert("Na-save! Lalabas sa site pagkatapos ng 1-2 minuto.");
+  await loadRel();
+ }catch(err){alert("May mali: "+err.message);btn.disabled=false;btn.textContent="I-save ang app"}
+}
+async function saveNotes(a,inputs,btn){
+ const tk=$("tk").value.trim();
+ if(!tk){alert("Ilagay muna ang GitHub token.");return}
+ sessionStorage.setItem("tk",tk);
+ btn.disabled=true;btn.textContent="Sine-save...";
+ try{
+  const cur=await gh(`${API}/contents/apps.json`);
+  const list=JSON.parse(unb64(cur.content));
+  const e=list.find(x=>x.name===a.name);
+  if(!e)throw new Error("Hindi nahanap ang app.");
+  (e.media||[]).forEach(m=>{const inp=inputs.find(q=>q.url===m.url);if(inp){m.title=inp.t.value.trim();m.note=inp.el.value.trim()}});
+  await gh(`${API}/contents/apps.json`,{method:"PUT",body:JSON.stringify({message:"notes "+a.name,content:b64(JSON.stringify(list,null,1)),sha:cur.sha})});
+  alert("Na-save! Lalabas sa site pagkatapos ng 1-2 minuto.");
+  await loadRel();
+ }catch(err){alert("May mali: "+err.message);btn.disabled=false;btn.textContent="I-save ang mga title at notes"}
+}
+async function delMedia(a,m,btn){
+ const tk=$("tk").value.trim();
+ if(!tk){alert("Ilagay muna ang GitHub token.");return}
+ sessionStorage.setItem("tk",tk);
+ if(!confirm("Burahin ang media na ito sa website at sa Release?"))return;
+ btn.disabled=true;btn.textContent="...";
+ try{
+  const t=String(m.url).match(/\/releases\/download\/([^/]+)\//);
+  if(t){
+   try{
+    const r=await gh(`${API}/releases/tags/${encodeURIComponent(decodeURIComponent(t[1]))}`);
+    const as=(r.assets||[]).find(q=>q.browser_download_url===m.url);
+    if(as)await gh(`${API}/releases/assets/${as.id}`,{method:"DELETE"});
+   }catch(e){}
+  }
+  const cur=await gh(`${API}/contents/apps.json`);
+  const list=JSON.parse(unb64(cur.content));
+  const e=list.find(x=>x.name===a.name);
+  if(e)e.media=(e.media||[]).filter(x=>x.url!==m.url);
+  await gh(`${API}/contents/apps.json`,{method:"PUT",body:JSON.stringify({message:"remove media "+a.name,content:b64(JSON.stringify(list,null,1)),sha:cur.sha})});
+  await loadRel();
+ }catch(err){alert("May mali: "+err.message);btn.disabled=false;btn.textContent="Burahin"}
+}
 async function loadRel(){
  const box=$("rl");box.textContent="Kinukuha...";
  try{
   const r=await fetch("apps.json?"+Date.now());
   const list=await r.json();
+  const sel=$("ap"),cv=sel.value;sel.length=1;list.forEach(a=>sel.add(new Option(a.name,a.name)));sel.value=cv;
   box.textContent="";
   if(!list.length){box.textContent="Walang app sa listahan.";return}
   list.forEach(a=>{
@@ -81,7 +160,37 @@ async function loadRel(){
    t.append(b,document.createElement("br"),sm);
    const d=document.createElement("button");d.textContent="Burahin";
    d.onclick=()=>delApp(a,d);
-   row.append(t,d);box.append(row);
+   const e=document.createElement("button");e.className="ed";e.textContent="I-edit";
+   const bt=document.createElement("div");bt.className="bt";bt.append(e,d);
+   row.append(t,bt);box.append(row);
+   const ep=document.createElement("div");ep.className="mi";ep.style.display="none";
+   const l1=document.createElement("small");l1.textContent="Pangalan ng app";
+   const nm=document.createElement("input");nm.value=a.name;
+   const l2=document.createElement("small");l2.textContent="Bersyon";
+   const vr=document.createElement("input");vr.value=a.version||"";
+   const l3=document.createElement("small");l3.textContent="Notes ng app";
+   const ds=document.createElement("textarea");ds.rows=3;ds.value=a.desc||"";
+   const sa=document.createElement("button");sa.textContent="I-save ang app";
+   sa.onclick=()=>saveApp(a,nm,vr,ds,sa);
+   ep.append(l1,nm,l2,vr,l3,ds,sa);box.append(ep);
+   e.onclick=()=>{ep.style.display=ep.style.display==="none"?"block":"none"};
+   if((a.media||[]).length){
+    const mb=document.createElement("div");mb.className="mb";
+    const inputs=[];
+    a.media.forEach((m,k)=>{
+     const w=document.createElement("div");w.className="mi";
+     const lb=document.createElement("small");lb.textContent=(m.type==="video"?"Video ":"Picture ")+(k+1);
+     const tt=document.createElement("input");tt.value=m.title||"";tt.placeholder="Title ng media na ito";
+     const inp=document.createElement("input");inp.value=m.note||"";inp.placeholder="Notes ng media na ito";
+     inputs.push({url:m.url,t:tt,el:inp});
+     const x=document.createElement("button");x.className="x";x.textContent="Burahin";
+     x.onclick=()=>delMedia(a,m,x);
+     w.append(lb,tt,inp,x);mb.append(w);
+    });
+    const sv=document.createElement("button");sv.textContent="I-save ang mga title at notes";sv.style.marginTop="8px";
+    sv.onclick=()=>saveNotes(a,inputs,sv);
+    mb.append(sv);box.append(mb);
+   }
   });
  }catch(e){box.textContent="May mali: "+e.message}
 }
@@ -139,8 +248,8 @@ async function upFile(api,base,tag,title,notes,file,fname,label){
 async function run(){
  const tk=$("tk").value.trim();
  const af=$("af").files[0],media=[...$("mf").files];
- const tag=$("tg").value.trim(),title=$("tt").value.trim();
- if(!tk||!title){alert("Kailangan: token at title.");return}
+ const tag=$("tg").value.trim(),title=($("ap").value||$("tt").value).trim();
+ if(!tk||!title){alert("Kailangan: token, at app (piliin sa listahan o ilagay ang Title).");return}
  sessionStorage.setItem("tk",tk);
  $("go").disabled=true;$("log").textContent="";$("st").textContent="";
  const api=`https://api.github.com/repos/${REPO}`;
@@ -168,7 +277,7 @@ async function run(){
    const ext=(f.name.split(".").pop()||"bin").toLowerCase().replace(/[^a-z0-9]/g,"")||"bin";
    const fname="media-"+Date.now()+"-"+(i+1)+"."+ext;
    const url=await upFile(api,base,useTag,title,$("ds").value.trim(),f,fname,"Media "+(i+1)+"/"+media.length);
-   newMedia.push({type:isV?"video":"image",url});
+   newMedia.push({type:isV?"video":"image",url,title:(($("mt"+i)||{}).value||"").trim(),note:(($("mn"+i)||{}).value||"").trim()});
   }
   $("st").textContent="";
   log("Dinadagdag sa listahan...");
