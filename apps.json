@@ -5,7 +5,14 @@
   "size": "86.0 MB",
   "desc": "",
   "apk": "https://github.com/noelrubio143/MY-APPS-STORE/releases/download/1.45/1.45.apk",
-  "media": []
+  "media": [
+   {
+    "type": "video",
+    "url": "https://github.com/noelrubio143/MY-APPS-STORE/releases/download/1.45/media-1797244349880-1.mp4",
+    "title": "SAMPLE VIDEO",
+    "note": "UNLISOCIAL,DATAMAX,UNLIGO99 TIKTOK,SAYA ALL TIKTOK,POWER ALL TIKTOK"
+   }
+  ]
  },
  {
   "name": "AMBER YOUTUBE",
