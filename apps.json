@@ -5,6 +5,13 @@
   "size": "86.0 MB",
   "desc": "SELF UPDATE",
   "apk": "https://github.com/noelrubio143/MY-APPS-STORE/releases/download/1.47/1.47.apk",
-  "media": []
+  "media": [
+   {
+    "type": "video",
+    "url": "https://github.com/noelrubio143/MY-APPS-STORE/releases/download/1.47/media-1797469960782-1.mp4",
+    "title": "SAMPLE VIDEO",
+    "note": "UNLISOCIAL,DATAMAX,SAYA ALL TIKTOK,UNLIGO99 TIKTOK,POWER ALL TIKTOK"
+   }
+  ]
  }
 ]
